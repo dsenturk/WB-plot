@@ -1,0 +1,463 @@
+---
+title: "test"
+format:
+  html:
+    theme: cosmo
+    embed-resources: true
+    number-sections: true
+    toc: true
+    toc-depth: 4
+    toc-location: left
+    code-fold: false
+engine: knitr
+knitr:
+  opts_chunk: 
+    fig.align: 'center'
+    # fig.width: 6
+    # fig.height: 4
+    message: FALSE
+    cache: false
+---
+
+
+```{r, include=FALSE}
+library(dplyr)
+library(tidyr)
+load("pa.dat.rdata")
+bubble <- pa.dat
+bubble_wide <- pivot_wider(bubble, names_from = func, values_from = y)
+demog <- read.csv("demographic_data.csv") |>
+  rename(ID = ParticipantNumber, gender = Sex.2.Male..1.Female., age = Age..Months., group = Group..2.ASD..1.TD.) |>
+  as_tibble()
+bubble_comb <- inner_join(bubble, dplyr::select(demog, -4), by = "ID")
+bubble_comb_wide <- pivot_wider(bubble_comb, names_from = func, values_from = y)
+
+distinct_id <- unique(bubble$ID)
+TD <- filter(bubble, group == 1)
+TD_wide <- pivot_wider(TD, names_from = func, values_from = y)
+
+ASD <- filter(bubble, group == 2)
+ASD_wide <- pivot_wider(ASD, names_from = func, values_from = y)
+(c(n_distinct(bubble$ID), n_distinct(TD$ID), n_distinct(ASD$ID)))
+
+ASD_T8 <- ASD_wide %>% filter(reg == 5)
+TD_T8 <- TD_wide %>% filter(reg == 5)
+
+TD_den <- TD_T8[, 5:ncol(TD_T8)]
+ASD_den <- ASD_T8[, 5:ncol(ASD_T8)]
+
+selected_asd <- ASD_T8[, 5:ncol(ASD_T8)]
+selected_td <- TD_T8[, 5:ncol(TD_T8)]
+
+asd_age_5 <- ASD_wide %>%
+  dplyr::filter(reg == 5) %>%
+  dplyr::pull(Age) #%>%
+  #sort()
+
+td_age_5 <- TD_wide %>%
+  dplyr::filter(reg == 5) %>%
+  dplyr::pull(Age) #%>%
+  #sort()
+```
+
+
+```{r}
+source("WBplot_function.R")
+par(mfrow = c(1, 2))
+
+wbplot(target = t(selected_asd), 
+       x_coord = as.numeric(colnames(selected_asd)),
+       # xlim = c(6, 14), 
+       # ylim = c(0, 0.5),
+       xlab = "Frequency (Hz)",
+       ylab = "Power Spectral Density",
+       main = "")
+title(main = "Within-Sample Boxplot", cex.main = 0.9)
+
+
+wbplot(target = t(selected_asd), 
+       ref = t(selected_td),
+       type = "cross",
+       x_coord = as.numeric(colnames(selected_asd)),
+       xlim = c(6, 14), 
+       ylim = c(0, 0.5),
+       xlab = "Frequency (Hz)",
+       ylab = "Power Spectral Density",
+       main = "")
+title(main = "Cross-Sample Boxplot", cex.main = 0.9)
+```
+
+```{r}
+source("cov_adj_bplot.R")
+
+result <- cov_adj_bplot(target = t(selected_asd), 
+                     ref = t(selected_td),
+                     cov_target = asd_age_5,
+                     cov_ref = td_age_5,
+                     x_coord = as.numeric(colnames(selected_asd)),
+                     xlim = c(6, 14))
+
+result$fbplot_result  # Functional boxplot statistics
+print(result$H_plot)  # Display transport map plot
+```
+
+```{r}
+target = t(selected_asd)
+ref = t(selected_td)
+cov_target = asd_age_5
+cov_ref = td_age_5
+x_coord = as.numeric(colnames(selected_asd))
+xlim = c(6, 14)
+ylim = c(-2, 2)
+
+
+tp <- dim(target)[1]
+n1 <- dim(target)[2]
+n2 <- dim(ref)[2]
+
+if (length(cov_target) != n1 || length(cov_ref) != n2) {
+  stop("Length of covariates must match the number of densities in target and reference.")
+}
+
+ref_quantile <- apply(t(ref), 1, function(row) fdadensity::dens2quantile(dens = row, dSup = x_coord))
+frechet_cross <- GloDenReg(xin = cov_ref,
+                           qin = t(ref_quantile),
+                           xout = cov_target,
+                           optns = list(dSup = x_coord))
+```
+
+
+```{r}
+den_out <- frechet_cross$dout
+v <- x_coord
+delta_v <- v[2] - v[1]
+u <- seq(0, 1, length.out = 401)
+
+# Initialize storage
+plot_data_list <- list()       # For H function plots
+density_plot_list <- list()    # For density Z vs. m
+cdf_plot_list <- list()        # For storing the actual CDF values F_Z, F_m
+
+for (i in 1:n1) {
+
+  Z <- as.numeric(target[, i])
+  m <- as.numeric(den_out[i, ])
+  
+  # Normalize Z and m
+  Z <- Z / sum(Z * delta_v)
+  m <- m / sum(m * delta_v)
+  
+  # -----------------------------------------
+  # 2) Compute CDFs with Proper Extrapolation
+  # -----------------------------------------
+  F_Z_vals <- cumsum(Z) * delta_v
+  F_m_vals <- cumsum(m) * delta_v
+  
+  cdf_Z <- splinefun(v, F_Z_vals, method = "hyman")
+  cdf_m <- splinefun(v, F_m_vals, method = "hyman")
+  
+  # -----------------------------------------
+  # 3) Compute H function for each v
+  # -----------------------------------------
+  quantile_m <- splinefun(
+    x = F_m_vals,  # x-values = CDF probabilities
+    y = v,         # y-values = corresponding v-values
+    method = "hyman"  
+  )
+  quantile_m_safe <- function(p) {
+    p_clamped <- pmax(pmin(p, 1), 0)  # Clamp p to [0, 1]
+    quantile_m(p_clamped)
+  }
+  
+  H_values <- sapply(v, function(vv) {
+    Fzv <- cdf_Z(vv)
+    Fzv_clamped <- pmax(pmin(Fzv, 1), 0)  # Force into [0,1]
+    quantile_m_safe(Fzv_clamped) - vv
+  })
+  
+  iteration_df <- data.frame(
+    v = v,
+    H = H_values,
+    ID = factor(i),
+    cov = cov_target[i]  
+  )
+  plot_data_list[[i]] <- iteration_df
+}
+
+plot_df <- bind_rows(plot_data_list) 
+
+H_function_plot <- ggplot(plot_df, aes(x = v, y = H, group = ID, color = cov)) +
+  geom_line(linewidth = 0.6, alpha = 0.8) +
+  scale_color_viridis_c() +
+  labs(
+    title = "Transport Maps H(v) over Full Domain",
+    x = "v",
+    y = expression(H[m~","~Z](v))
+  ) +
+  theme_minimal() +
+  theme(
+    axis.title = element_text(size = 20),
+    axis.text = element_text(size = 20),
+    legend.title = element_text(size = 18),
+    legend.text = element_text(size = 18),
+    plot.title = element_text(hjust = 0.5)
+  ) 
+
+H_function_plot
+```
+
+
+```{r}
+plot_df_wide11 <- plot_df %>%
+  tidyr::complete(ID, v) %>%  # Explicitly use tidyr::complete
+  dplyr::distinct(ID, v, .keep_all = TRUE) %>%
+  dplyr::arrange(ID) %>%
+  tidyr::pivot_wider(names_from = v, values_from = H) %>%
+  dplyr::select(-ID, -cov) |>
+  mutate(across(
+      everything(),
+      ~ na.approx(., na.rm = FALSE)  # Linear interpolation
+    ))
+par(mfrow = c(1, 2))
+library(fda)
+fda::fbplot(fit = t(plot_df_wide11), 
+                      x = as.numeric(colnames(plot_df_wide11)),
+                      xlim = xlim,  
+                      ylim = ylim,
+                             prob = c(0.75, 0.5, 0.25),
+       color = c("#DFF3C0", "#20BFD0","#007799"),
+                      # xlab = xlab,
+                      # ylab = ylab,
+                      # prob = prob,
+                      # color = color,
+                      main = "")
+
+```
+
+
+```{r}
+v <- x_coord
+delta_v <- v[2] - v[1]
+v_values <- seq(min(v), max(v), length.out = 1000)
+u_values <- seq(0, 1, length.out = 1000)
+delta_u <- u_values[2] - u_values[1]
+
+# Initialize an empty list to store data frames for each iteration
+plot_data_list <- list()
+Summary_measures <- numeric(n1)
+
+for (i in 1:n1) {
+  Y <- as.numeric(asd_density_5[i, ])
+  m <- as.numeric(den_out[i, ])
+  
+  # Normalize the densities to ensure they integrate to 1
+  Y <- Y / sum(Y * delta_v)
+  m <- m / sum(m * delta_v)
+  
+  # Compute CDFs
+  F_Y <- cumsum(Y) * delta_v
+  F_m <- cumsum(m) * delta_v
+  
+  # Interpolation functions for the CDFs
+  cdf_Y_function <- approxfun(v, F_Y, method = "linear", yleft = 0, yright = 1)
+  cdf_m_function <- approxfun(v, F_m, method = "linear", yleft = 0, yright = 1)
+  
+  # Interpolate quantile function (inverse CDF) 
+  quantile_Y_function <- approxfun(F_Y, v, method = "linear", yleft = v[1], yright = v[length(v)])
+  quantile_m_function <- approxfun(F_m, v, method = "linear", yleft = v[1], yright = v[length(v)])
+  
+  # Calculate H_{V, W}(u) for each value of u
+  H_values <- sapply(v_values, function(v) {
+    # F_m_v <- cdf_m_function(v)  
+    # F_inv_Y <- quantile_Y_function(F_m_v)
+    # H <- F_inv_Y - v
+    F_Y_v <- cdf_Y_function(v)
+    F_inv_m <- quantile_m_function(F_Y_v)
+    H <- F_inv_m - v
+    return(H)
+  })
+  
+  D <- quantile_m_function(u_values)-quantile_Y_function(u_values) 
+  Summary_measures[i] <- sum(D) * delta_u
+
+  iteration_df <- data.frame(v = v_values, H = H_values, Index = as.factor(i))
+  plot_data_list[[i]] <- iteration_df
+}
+
+plot_df <- bind_rows(plot_data_list)
+plot_df$ID <- rep(asd_sorted_id, each = 1000)
+plot_df$age <- rep(asd_age_5, each = 1000)
+```
+
+```{r}
+ddd <- simulate_contaminated_gaussian(
+    contamination_scale = -0.5,                      
+    contamination_prop = 0.05,                          
+    mu0 = 0,                                            
+    v1 = 0.02,                                          
+    sigma0 = 2,                                         
+    v2 = 0.01,                                          
+    n = 100,                                            
+    n_grid = 300                                      
+) 
+```
+
+```{r}
+ccc <- ddd$Gaussion_df
+```
+
+```{r}
+source("cov_adj_bplot.R")
+
+# ----- Setup -----
+set.seed(20250820)
+
+packages <- c("dplyr","tidyr","ggplot2","fda","fdadensity","frechet")
+newp <- packages[!(packages %in% installed.packages()[, "Package"])]
+if (length(newp)) install.packages(newp)
+invisible(lapply(packages, library, character.only = TRUE))
+
+# Grid
+v <- seq(-4, 4, length.out = 200)
+d <- length(v)
+delta_v <- v[2] - v[1]
+
+# Sizes and covariate dimension
+nx <- 60   # target sample size
+ny <- 80   # reference sample size
+p  <- 3    # number of covariates (>1 as requested)
+
+# ----- Simulate covariates (nx×p and ny×p) -----
+# Columns: age (cont), severity (cont), sex (binary)
+cov_ref <- cbind(
+  age      = rnorm(ny,  0.0, 1.0),
+  severity = rnorm(ny,  0.0, 1.0),
+  sex      = sample(c(0,1), ny, replace = TRUE)
+)
+
+cov_target <- cbind(
+  age      = rnorm(nx,  0.5, 1.0),   # slight shift to create covariate confounding
+  severity = rnorm(nx, -0.3, 1.0),
+  sex      = sample(c(0,1), nx, replace = TRUE)
+)
+
+# ----- Link covariates to density parameters -----
+# mean = beta_mu0 + B_mu %*% x;  log(sd) = beta_sd0 + B_sd %*% x
+beta_mu0   <- 0.0
+B_mu       <- c(0.8, -0.5, 0.3)      # effects on mean
+
+beta_logsd0<- log(0.6)
+B_logsd    <- c(0.5, 0.2, -0.25)     # effects on log(sd)
+
+make_densities <- function(cov_mat) {
+  n  <- nrow(cov_mat)
+  mu <- as.numeric(beta_mu0    + cov_mat %*% B_mu)
+  sd <- exp(as.numeric(beta_logsd0 + cov_mat %*% B_logsd))
+  sd <- pmax(sd, 0.15) # guardrail
+
+  dens <- sapply(seq_len(n), function(i) {
+    dvec <- dnorm(v, mean = mu[i], sd = sd[i])
+    dvec / sum(dvec * delta_v)  # discrete normalization
+  })
+  # return d-by-n matrix as required by your function
+  matrix(dens, nrow = d, ncol = n, byrow = FALSE)
+}
+
+ref    <- make_densities(cov_ref)
+target <- make_densities(cov_target)
+
+# ----- Run your (patched) covariate-adjusted boxplot -----
+res <- cov_adj_bplot(
+  target     = target,
+  ref        = ref,
+  cov_target = cov_target,   # nx × p
+  cov_ref    = cov_ref,      # ny × p
+  x_coord    = v,
+  plot       = TRUE
+)
+
+# Quick checks
+print(res$H_plot)            # ggplot object for H(v) curves
+str(res$H_matrix)            # should be nx × d (wide format)
+str(res$covbplot_result)     # fbplot output list
+
+```
+```{r}
+# ==== Simulate multivariate-covariate data and test cov_adj_bplot ====
+source("cov_adj_bplot.R")
+set.seed(20250820)
+
+# -- Packages (include 'rainbow' so fbplot is available) --
+pkgs <- c("dplyr","tidyr","ggplot2","fdadensity","frechet","rainbow")
+need <- pkgs[!(pkgs %in% installed.packages()[, "Package"])]
+if (length(need)) install.packages(need, quiet = TRUE)
+invisible(lapply(pkgs, library, character.only = TRUE))
+
+# -- Grid and sizes --
+v <- seq(-4, 4, length.out = 200)   # x_coord
+d <- length(v)
+delta_v <- v[2] - v[1]
+ny <- 100                            # reference sample size
+nx <- 80                             # target sample size
+p  <- 3                              # number of covariates (>1)
+
+# -- Covariates (nx×p, ny×p) --
+# Columns: age (cont), severity (cont), sex (binary)
+cov_ref <- cbind(
+  age      = rnorm(ny,  0.0, 1.0),
+  severity = rnorm(ny,  0.0, 1.0),
+  sex      = sample(c(0,1), ny, replace = TRUE)
+)
+
+cov_target <- cbind(
+  age      = rnorm(nx,  0.5, 1.0),   # small shift to induce confounding
+  severity = rnorm(nx, -0.3, 1.0),
+  sex      = sample(c(0,1), nx, replace = TRUE)
+)
+
+# -- Link covariates to density parameters (Gaussian) --
+# mean = beta_mu0 + B_mu %*% x;  log(sd) = beta_sd0 + B_sd %*% x
+beta_mu0    <- 0.0
+B_mu        <- c(0.8, -0.5, 0.3)
+
+beta_logsd0 <- log(0.6)
+B_logsd     <- c(0.5, 0.2, -0.25)
+
+make_densities <- function(cov_mat, v, delta_v) {
+  n  <- nrow(cov_mat)
+  mu <- as.numeric(beta_mu0    + cov_mat %*% B_mu)
+  sd <- exp(as.numeric(beta_logsd0 + cov_mat %*% B_logsd))
+  sd <- pmax(sd, 0.15) # guardrail against too-narrow sds
+  dens <- sapply(seq_len(n), function(i) {
+    y <- dnorm(v, mean = mu[i], sd = sd[i])
+    y / sum(y * delta_v)        # normalize on the grid
+  })
+  matrix(dens, nrow = length(v), ncol = n, byrow = FALSE)  # d-by-n
+}
+
+ref    <- make_densities(cov_ref, v, delta_v)     # d-by-ny
+target <- make_densities(cov_target, v, delta_v)  # d-by-nx
+
+# -- Run your function (assumes cov_adj_bplot is already defined in your env) --
+res <- cov_adj_bplot(
+  target     = target,
+  ref        = ref,
+  cov_target = cov_target,   # nx × p
+  cov_ref    = cov_ref,      # ny × p
+  x_coord    = v,
+  plot       = TRUE
+)
+
+# -- Minimal checks/usage --
+cat("Returned objects:\n")
+cat("* names(res):", paste(names(res), collapse = ", "), "\n")
+cat("* H_plots:", length(res$H_plots), "plots for covariates ->", paste(names(res$H_plots), collapse = ", "), "\n")
+cat("* H_matrix dim:", paste(dim(res$H_matrix), collapse = " x "), "(should be nx x d)\n\n")
+
+# Print each H(v) plot (one per covariate)
+for (nm in names(res$H_plots)) {
+  print(res$H_plots[[nm]])
+}
+
+```
+
