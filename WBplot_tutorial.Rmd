@@ -1,0 +1,217 @@
+---
+title: "Tutorial: Wasserstein Boxplots for Analysis of EEG Power Spectral Densities with Applications to Autism"
+output: html_document
+---
+
+## Description
+
+A step-by-step implementation of the proposed Wasserstein boxplots and the associated simulation procedures described in Section 5 of 'Wasserstein Boxplots for Analysis of EEG Power Spectral Densities with Applications to Autism'.
+
+## Required Files
+
+-   WBplot_function.R
+-   cov_adj_bplot.R
+-   simulate_data.R
+-   outlier_detection_metric.R
+
+## Main Functions Called
+
+The following functions are defined in the required files listed above:
+
+-   `wbplot`: Function for generating the proposed within-sample and/or cross-sample Wasserstein boxplots.
+-   `cov_adj_bplot`: Function for generating the proposed covariance-adjusted Wasserstein boxplots.
+-   `simulate_contaminated_gaussian`: Function for simulating contaminated Gaussian distributions described in Section 5.1.1 (Scenario 1) of the paper.
+-   `simulate_transport_family_densities`: Function for simulating gaussian densities transported by different transport maps described in Section 5.1.2 (Scenario 2) of the paper.
+-   `simulate_transport_scaling_densities`: Function for simulating transported Gaussians with symmetric/asymmetric scaling described in Section 5.1.3 (Scenario 3) of the paper.
+-   `simulate_covariate_densities`: Function for simulating a data set for the covariate-adjusted residual analysis described in Section 5.2 of the paper.
+-   `run_simulation_iteration`: Function to run a single Monte Carlo simulation iteration for a given scenario described in Section 5.1 of the paper.
+-   `run_monte_carlo`: Function to run the full Monte Carlo simulation for a given scenario described in Section 5.1 of the paper.
+
+## Load Required Packages and Files
+```{r, message=FALSE, warning=FALSE}
+# List of CRAN packages
+cran.packages <- c("fda", "dplyr", "tidyr", "ggplot2", "truncnorm",
+                   "frechet", "fdadensity", "transport", "robustbase")
+
+# Install missing CRAN packages
+new.packages <- cran.packages[!(cran.packages %in% installed.packages()[,"Package"])]
+if (length(new.packages)) install.packages(new.packages)
+
+# Install ODP from GitHub if not installed
+# ODP is a package that provides tools for data analysis of random objects lying in metric spaces, 
+# including distance profiles and transport ranks.
+if (!("ODP" %in% installed.packages()[,"Package"])) {
+  if (!requireNamespace("devtools", quietly = TRUE)) {
+    install.packages("devtools")
+  }
+  devtools::install_github("yqgchen/ODP")
+}
+
+# Load all packages
+library(fda)
+library(dplyr)
+library(ggplot2)
+library(tidyr)
+library(truncnorm)
+library(frechet)
+library(ODP)
+library(fdadensity)
+library(transport)
+library(robustbase)
+
+# Load the required files
+source("WBplot_function.R")
+source("cov_adj_bplot.R")
+source("simulate_data.R")
+source("outlier_detection_metric.R")
+```
+
+## Helper Functions for Summary Table of Outlier Detection Performance
+```{r}
+# Helper function to format one cell of the summary table
+fmt_cell <- function(x, scale = 1, digits = 1) {
+  m <- mean(x)
+  s <- sd(x)
+  sprintf(paste0("%.", digits, "f (%.", digits, "f)"), m * scale, s * scale)
+}
+
+# Build the summary table for one results data frame
+# Each column corresponds to "WB = Wasserstein Boxplot", 
+# "WB-S = Skewness-adjusted Wasserstein Boxplot", and "FB = Functional Boxplot".
+make_summary_table <- function(results_df) {
+  data.frame(
+    Metric = c("Detected Outliers", "TPR (%)", "FPR (%)"),
+    WB   = c(
+      fmt_cell(results_df$wb_out,        1),
+      fmt_cell(results_df$wb_TPR,      100),
+      fmt_cell(results_df$wb_FPR,      100)
+    ),
+    `WB-S` = c(
+      fmt_cell(results_df$wb_skew_out,   1),
+      fmt_cell(results_df$wb_skew_TPR, 100),
+      fmt_cell(results_df$wb_skew_FPR, 100)
+    ),
+    FB   = c(
+      fmt_cell(results_df$bd_out,        1),
+      fmt_cell(results_df$bd_TPR,      100),
+      fmt_cell(results_df$bd_FPR,      100)
+    )
+  )
+}
+```
+
+
+## Scenario 1: Simulating Contaminated Gaussian Distributions
+```{r}
+# Scenario-specific parameters
+iterations <- 5
+n_samples <- 100
+plot_boxplots <- TRUE
+
+sim_params1 <- list(
+  contamination_type = "both",
+  contamination_scale = c(-0.5, 3),
+  contamination_prop = 0.1
+)
+
+# Run the simulation for Scenario 1
+results_df1 <- run_monte_carlo(
+  iterations = iterations,
+  n_samples = n_samples,
+  sim_function = simulate_contaminated_gaussian,
+  sim_params = sim_params1,
+  plot_boxplots = plot_boxplots
+)
+```
+
+```{r}
+# Output the outlier detection performance summary table for scenario 1
+tbl_summary1 <- make_summary_table(results_df1)
+tbl_summary1
+```
+
+## Scenario 2: Simlating Gaussian ensities Transported by Different Transport Maps
+
+```{r}
+# Scenario-specific parameters
+iterations <- 5
+n_samples <- 100
+plot_boxplots <- TRUE
+
+sim_params2 <- list(
+  contamination_prop = 0.1,
+  k_val_typical = 3,
+  k_val_outlier = 1
+)
+
+# Run the simulation for Scenario 2
+results_df2 <- run_monte_carlo(
+  iterations = iterations,
+  n_samples = n_samples,
+  sim_function = simulate_transport_family_densities,
+  sim_params = sim_params2,
+  plot_boxplots = plot_boxplots
+)
+```
+
+```{r}
+# Output the outlier detection performance summary table for scenario 2
+tbl_summary2 <- make_summary_table(results_df2)
+tbl_summary2
+```
+
+
+## Scenario 3: Simulating Gaussian densities transported with transport maps under symmetric and asymmetric scaling
+
+```{r}
+# Scenario-specific parameters
+iterations <- 5
+n_samples <- 100
+plot_boxplots <- TRUE
+
+sim_params3 <- list(
+  contamination_prop = 0.1,
+  scheme = "asymmetric",
+  alpha_range_typical = 0.5
+)
+
+# Run the simulation for Scenario 3
+results_df3 <- run_monte_carlo(
+  iterations = iterations,
+  n_samples = n_samples,
+  sim_function = simulate_transport_scaling_densities,
+  sim_params = sim_params3,
+  plot_boxplots = plot_boxplots
+)
+```
+
+```{r}
+# Output the outlier detection performance summary table for scenario 3
+tbl_summary3 <- make_summary_table(results_df3)
+tbl_summary3
+```
+
+## Covariate-adjusted residual analysis
+
+```{r}
+# Generate data using the stochastic model
+covariate_sim <- simulate_covariate_densities(n = 50, seed = 123)
+cov_density_df <- covariate_sim$transformed_density_matrix
+
+# Access the returned covariate vector
+cov_vector <- covariate_sim$a_covariate
+cov_vector
+```
+
+```{r, warning=FALSE}
+# Get the covariate-adjusted boxplot and Frechet regressin residuals plot colored by covariate
+result <- cov_adj_bplot(target = t(cov_density_df), 
+              ref = t(cov_density_df),
+              cov_target = cov_vector,
+              cov_ref = cov_vector,
+              x_coord = as.numeric(colnames(cov_density_df)))
+
+result$covbplot_result  # Covariated-adjusted boxplot statistics
+print(result$H_plots)  # Display transport map plot
+```
+
