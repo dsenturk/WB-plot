@@ -181,7 +181,7 @@ cov_adj_bplot <- function(target,                                     # A d-by-n
   
   plot_df_wide <- plot_df_wide[rowSums(is.na(plot_df_wide)) == 0, , drop = FALSE]
   
-  covbplot_result <- fbplot(
+  covbplot_result <- fda::fbplot(
     fit = t(plot_df_wide),
     x = as.numeric(colnames(plot_df_wide)),
     xlim = xlim,

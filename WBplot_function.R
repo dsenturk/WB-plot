@@ -1,7 +1,7 @@
-wbplot <- function(type = c("within", "cross"),                # Type of Wasserstein boxplot: "within" for within-sample or "cross" for cross-sample.
-                                                               # Default is "within".
-                   target,                                     # A d-by-nx data matrix where nx is the number of target densities,
+wbplot <- function(target,                                     # A d-by-nx data matrix where nx is the number of target densities,
                                                                # and d is the number of points at which the densities are evaluated.
+                   type = c("within", "cross"),                # Type of Wasserstein boxplot: "within" for within-sample or "cross" for cross-sample.
+                                                               # Default is "within".
                    ref,                                        # A d-by-ny data matrix where ny is the number of reference densities,
                                                                # Required only when type = "cross". For type = "within", defaults to NULL.
                    x_coord,                                    # A vector of length d providing the coordinates at which the densities are evaluated.
@@ -39,6 +39,8 @@ wbplot <- function(type = c("within", "cross"),                # Type of Wassers
     install.packages(new_packages)
   }
   lapply(packages, library, character.only = TRUE)
+  
+  target <- as.matrix(target)
   
   # Install ODP from GitHub if not installed
   if (!("ODP" %in% installed.packages()[,"Package"])) {
@@ -208,7 +210,7 @@ wbplot <- function(type = c("within", "cross"),                # Type of Wassers
   return(list(
     trans_rank = trans_rank,
     c_scores = c_scores,
-    outpoint = outpoint,
+    outpoint = sort(outpoint),
     medcurve = which(med)
   ))
 }

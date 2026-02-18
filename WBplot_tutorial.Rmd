@@ -30,8 +30,8 @@ The following functions are defined in the required files listed above:
 ## Load Required Packages and Files
 ```{r, message=FALSE, warning=FALSE}
 # List of CRAN packages
-cran.packages <- c("fda", "dplyr", "tidyr", "ggplot2", "truncnorm",
-                   "frechet", "fdadensity", "transport", "robustbase")
+cran.packages <- c("fda", "tidyverse", "truncnorm", "fdaoutlier",
+                   "roahd", "frechet", "fdadensity", "transport", "robustbase")
 
 # Install missing CRAN packages
 new.packages <- cran.packages[!(cran.packages %in% installed.packages()[,"Package"])]
@@ -49,10 +49,10 @@ if (!("ODP" %in% installed.packages()[,"Package"])) {
 
 # Load all packages
 library(fda)
-library(dplyr)
-library(ggplot2)
-library(tidyr)
+library(tidyverse)
 library(truncnorm)
+library(fdaoutlier)
+library(roahd)
 library(frechet)
 library(ODP)
 library(fdadensity)
@@ -68,6 +68,7 @@ source("outlier_detection_metric.R")
 
 ## Helper Functions for Summary Table of Outlier Detection Performance
 ```{r}
+set.seed(123)
 # Helper function to format one cell of the summary table
 fmt_cell <- function(x, scale = 1, digits = 1) {
   m <- mean(x)
@@ -81,32 +82,59 @@ fmt_cell <- function(x, scale = 1, digits = 1) {
 make_summary_table <- function(results_df) {
   data.frame(
     Metric = c("Detected Outliers", "TPR (%)", "FPR (%)"),
-    WB   = c(
-      fmt_cell(results_df$wb_out,        1),
-      fmt_cell(results_df$wb_TPR,      100),
-      fmt_cell(results_df$wb_FPR,      100)
+
+    WB = c(
+      fmt_cell(results_df$wb_out, 1),
+      fmt_cell(results_df$wb_TPR, 100),
+      fmt_cell(results_df$wb_FPR, 100)
     ),
+
     `WB-S` = c(
-      fmt_cell(results_df$wb_skew_out,   1),
+      fmt_cell(results_df$wb_skew_out, 1),
       fmt_cell(results_df$wb_skew_TPR, 100),
       fmt_cell(results_df$wb_skew_FPR, 100)
     ),
-    FB   = c(
-      fmt_cell(results_df$bd_out,        1),
-      fmt_cell(results_df$bd_TPR,      100),
-      fmt_cell(results_df$bd_FPR,      100)
+
+    MBD = c(
+      fmt_cell(results_df$bd_out, 1),
+      fmt_cell(results_df$bd_TPR, 100),
+      fmt_cell(results_df$bd_FPR, 100)
+    ),
+
+    ED = c(
+      fmt_cell(results_df$ed_out, 1),
+      fmt_cell(results_df$ed_TPR, 100),
+      fmt_cell(results_df$ed_FPR, 100)
+    ),
+
+    OG = c(
+      fmt_cell(results_df$outliergram_out, 1),
+      fmt_cell(results_df$outliergram_TPR, 100),
+      fmt_cell(results_df$outliergram_FPR, 100)
+    ),
+
+    TVD = c(
+      fmt_cell(results_df$tvd_out, 1),
+      fmt_cell(results_df$tvd_TPR, 100),
+      fmt_cell(results_df$tvd_FPR, 100)
+    ),
+
+    DO = c(
+      fmt_cell(results_df$dir_out_out, 1),
+      fmt_cell(results_df$dir_out_TPR, 100),
+      fmt_cell(results_df$dir_out_FPR, 100)
     )
   )
 }
 ```
 
-
 ## Scenario 1: Simulating Contaminated Gaussian Distributions
-```{r}
+```{r, warning=FALSE}
 # Scenario-specific parameters
 iterations <- 5
 n_samples <- 100
 plot_boxplots <- TRUE
+grid_points <- seq(from = -10, to = 10, length.out = 100)
 
 sim_params1 <- list(
   contamination_type = "both",
@@ -120,7 +148,8 @@ results_df1 <- run_monte_carlo(
   n_samples = n_samples,
   sim_function = simulate_contaminated_gaussian,
   sim_params = sim_params1,
-  plot_boxplots = plot_boxplots
+  plot_boxplots = plot_boxplots,
+  grid = grid_points
 )
 ```
 
@@ -132,7 +161,7 @@ tbl_summary1
 
 ## Scenario 2: Simlating Gaussian ensities Transported by Different Transport Maps
 
-```{r}
+```{r, warning=FALSE}
 # Scenario-specific parameters
 iterations <- 5
 n_samples <- 100
@@ -150,7 +179,8 @@ results_df2 <- run_monte_carlo(
   n_samples = n_samples,
   sim_function = simulate_transport_family_densities,
   sim_params = sim_params2,
-  plot_boxplots = plot_boxplots
+  plot_boxplots = plot_boxplots,
+  grid = grid_points
 )
 ```
 
@@ -163,7 +193,7 @@ tbl_summary2
 
 ## Scenario 3: Simulating Gaussian densities transported with transport maps under symmetric and asymmetric scaling
 
-```{r}
+```{r, warning=FALSE}
 # Scenario-specific parameters
 iterations <- 5
 n_samples <- 100
@@ -181,7 +211,8 @@ results_df3 <- run_monte_carlo(
   n_samples = n_samples,
   sim_function = simulate_transport_scaling_densities,
   sim_params = sim_params3,
-  plot_boxplots = plot_boxplots
+  plot_boxplots = plot_boxplots,
+  grid = grid_points
 )
 ```
 
@@ -190,6 +221,8 @@ results_df3 <- run_monte_carlo(
 tbl_summary3 <- make_summary_table(results_df3)
 tbl_summary3
 ```
+
+
 
 ## Covariate-adjusted residual analysis
 

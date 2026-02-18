@@ -34,7 +34,7 @@ simulate_contaminated_gaussian <- function(
     sigma0 = 2,                                         
     v2 = 0.01,                                          
     n = 100,                                            
-    v_grid = seq(from = -10, to = 10, length.out = 300),
+    v_grid = seq(from = -10, to = 10, length.out = 100),
     plot_densities = TRUE
 ) {
   
@@ -60,7 +60,7 @@ simulate_contaminated_gaussian <- function(
   ##               to generate the standard deviations of the simulated densities.
   ##   n: The total number of observations to simulate.
   ##   v_grid: A numeric vector defining the domain for which to evaluate the density.
-  ##           Default is a sequence from -10 to 10 with 300 points.
+  ##           Default is a sequence from -10 to 10 with 100 points.
   ##   plot_densities: A logical value indicating whether to plot the simulated densities.
   ##
   ## Returns:
@@ -75,11 +75,10 @@ simulate_contaminated_gaussian <- function(
 
   # --- 0. Package Setup ---
   
-  list.of.packages <- c("dplyr", "tidyr")
+  list.of.packages <- c("tidyverse")
   new.packages <- list.of.packages[!(list.of.packages %in% installed.packages()[,"Package"])]
   if(length(new.packages)) install.packages(new.packages)
-  library(dplyr)
-  library(tidyr)
+  library(tidyverse)
   
   
   # --- 1. Input Validation ---
@@ -225,7 +224,7 @@ simulate_transport_family_densities <- function(
     v2 = 0.01,                                          
     k_val_typical = 3,                                  
     k_val_outlier = 1,                                  
-    v_grid = seq(from = -10, to = 10, length.out = 300),
+    v_grid = seq(from = -10, to = 10, length.out = 100),
     plot_densities = TRUE                               
 ) {
   
@@ -248,7 +247,7 @@ simulate_transport_family_densities <- function(
   ##   k_val_typical: The k-parameter for the transport map applied to typical observations.
   ##   k_val_outlier: The k-parameter for the transport map applied to outliers.
   ##   v_grid: A numeric vector defining the domain for which to evaluate the density.
-  ##           Default is a sequence from -10 to 10 with 300 points.
+  ##           Default is a sequence from -10 to 10 with 100 points.
   ##   plot_densities: A logical value indicating whether to plot the simulated densities.
   ##
   ## Returns:
@@ -361,6 +360,9 @@ simulate_transport_family_densities <- function(
 
 
 
+
+
+
 ################################################################################
 ################################################################################
 simulate_transport_scaling_densities <- function(
@@ -372,7 +374,7 @@ simulate_transport_scaling_densities <- function(
     sigma0 = 2,                                          
     v2 = 0.01,                                           
     alpha_range_typical = 0.5,        
-    v_grid = seq(from = -10, to = 10, length.out = 300),
+    v_grid = seq(from = -10, to = 10, length.out = 100),
     plot_densities = TRUE                                
 ) {
   
@@ -396,7 +398,7 @@ simulate_transport_scaling_densities <- function(
   ##   alpha_range_typical: A numeric value. typical alpha values will be sampled
   ##                       uniformly from [-alpha_range_typical, alpha_range_typical].
   ##   v_grid: A numeric vector defining the domain for which to evaluate the density.
-  ##           Default is a sequence from -10 to 10 with 300 points.
+  ##           Default is a sequence from -10 to 10 with 100 points.
   ##   plot_densities: A logical value indicating whether to plot the densities.
   ##
   ## Returns:
@@ -521,6 +523,10 @@ simulate_transport_scaling_densities <- function(
     outlier_indices = outlier_indices
   ))
 }
+
+
+
+
 
 
 
